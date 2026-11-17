@@ -1,8 +1,16 @@
 ### Code generation
 
-**An `@objcDirect` method (including accessors and subscripts) reuses the `@objc` bridging thunk that Swift already emits as a foreign entry point.** For a direct member, only the `@objc` thunk's symbol and signature change: the thunk is emitted under the direct name, without `_cmd`, and is left out of the class's ObjC metadata. `@objcDirect` adds no new lowering and no entry point beyond the `@objc` thunk. Swift callers of a direct member of a class declared in Swift keep calling the native Swift entry point, statically, including through `super` and from a protocol witness. Swift callers in the module that implements an `@objc @implementation` class call the native entry point too; other modules call the member's direct entry point (see *`@objc @implementation`* in *Semantics*).
+**A direct member uses the `@objc` thunk that Swift already emits as its ObjC entry point.** Only the thunk's symbol, signature and linkage change. Swift emits the thunk under the direct name, without `_cmd`, with the visibility of *Linking and visibility*, and outside the class's runtime metadata.
 
-**A direct member's symbol is `-[Class selector]D` for an instance member and `+[Class selector]D` for a class member**, as implemented in `-fobjc-direct-precondition-thunk`. `Class` is the printed `@interface` name (for a class declared in Swift, its `@objc(Name)` if it has one, otherwise its Swift name). The generated header still attachs the mangled runtime name to the class, with `SWIFT_CLASS("_TtC…")`, which expands to `objc_runtime_name`, and Clang uses that name for class references, but not for direct symbols; *Linking and visibility* will explain more about what that means for name collisions. A method-level `@objc(name)` renames the selector in the symbol; a `throws` member takes the usual trailing `NSError **`:
+**Swift calls the native entry point of a direct member of a class declared in Swift statically, also through `super` and from a protocol witness.**
+
+**In the module that implements an `@objc @implementation` class, Swift calls a direct member's native entry point.** As [SE-0436][se0436] specifies, other members call each other through `objc_msgSend`, but a direct member has no dynamic dispatch to keep. Calls to a direct member of an `@objc @implementation` class use Clang's precondition thunk instead in these cases:
+
+- calls from another module or from inlinable code
+- calls when the member's Swift signature is different from the header's
+- `await` calls to the imported `async` form of a direct completion-handler method
+
+**A direct member's symbol is `-[Class sel]D` for an instance member and `+[Class sel]D` for a class member**, as in `-fobjc-direct-precondition-thunk`. `Class` is the printed `@interface` name, not the module-qualified runtime name that `SWIFT_CLASS("_TtC…")` gives the class (*Linking and visibility*). For a class declared in Swift, the printed name is its `@objc(Name)` or, without one, its Swift name. For a renamed selector, a renamed class and a `throws` method:
 
 ```llvm
 define void @"-[PlainClass renamedSelector]D"(ptr %0)                  ; @objc(renamedSelector)
@@ -10,27 +18,19 @@ define void @"-[CustomName ping]D"(ptr %0)                              ; @objc(
 define ptr  @"-[Throwing throwableWithCond:error:]D"(ptr %0, i64 %1, ptr %2)
 ```
 
-**A direct member declared in an extension gets the same kind of symbol, with no category name**, as in Clang's spelling. The generated header declares the member in the extension's category, and an extension whose `@objc` members are all direct registers no category at run time; an `@objc @implementation` category whose members are all direct is left out the same way, unless the header gives it protocols to register, as Clang does.
+**Each accessor's symbol uses its own selector**, as in `-[Cache isFull]D` for `@objcDirect var full: Bool { @objc(isFull) get { … } }`. A class property's accessors are class methods, such as `+[Cache defaultCapacity]D`.
 
-**The generated header marks direct members with macros that its preamble guards on `__has_attribute(objc_direct)`:**
+**A direct member declared in an extension gets the same kind of symbol, with no category name**, as in Clang. The generated header declares the member in the extension's category. As in Clang, an extension or `@objc @implementation` category with only direct `@objc` members and no `@objc` protocols registers no category at run time.
+
+**The generated header marks each direct method and initializer with the macro `SWIFT_OBJC_DIRECT` and each direct property with `SWIFT_OBJC_DIRECT_PROPERTY`.** The header's preamble defines the two macros as `__attribute__((objc_direct))` and `direct` where Clang supports `objc_direct`. In other places, the macros are empty. There, an ObjC call to a direct member compiles to a message send that finds no method at run time. Where Clang supports `objc_direct` but compiles a translation unit without `-fobjc-direct-precondition-thunk`, that translation unit references `-[Class sel]`, not `-[Class sel]D`. The link then fails (*Appendix: link errors*). `SWIFT_OBJC_DIRECT_PROPERTY` is last in the attribute list, where an empty expansion still parses. For a property, a class property and a subscript:
 
 ```objc
-#if !defined(SWIFT_OBJC_DIRECT)
-# if __has_attribute(objc_direct)
-#  define SWIFT_OBJC_DIRECT __attribute__((objc_direct))
-# else
-#  define SWIFT_OBJC_DIRECT
-# endif
-#endif
-#if !defined(SWIFT_OBJC_DIRECT_PROPERTY)
-# if __has_attribute(objc_direct)
-#  define SWIFT_OBJC_DIRECT_PROPERTY direct
-# else
-#  define SWIFT_OBJC_DIRECT_PROPERTY
-# endif
-#endif
+@property (nonatomic, readonly, SWIFT_OBJC_DIRECT_PROPERTY) NSInteger hits;
+SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, SWIFT_OBJC_DIRECT_PROPERTY) NSInteger defaultCapacity;)
++ (NSInteger)defaultCapacity SWIFT_WARN_UNUSED_RESULT SWIFT_OBJC_DIRECT;
+- (NSObject * _Nullable)objectForKeyedSubscript:(NSString * _Nonnull)key SWIFT_WARN_UNUSED_RESULT SWIFT_OBJC_DIRECT;
 ```
 
-**Enabling the feature also turns on `-fobjc-direct-precondition-thunk` in the Swift compiler's own Clang instance, so the direct symbols Swift defines match the ones Clang callers reference.** The same option also governs calls from Swift to a member declared `objc_direct` in ObjC, which follow Clang's direct-method ABI rather than this proposal (see *Linking and visibility*).
+**Because the feature enables `-fobjc-direct-precondition-thunk` in the Swift compiler's own Clang instance, the direct symbols that Swift defines match the symbols that Clang callers reference.** The flag also controls calls from Swift to members declared `objc_direct` in ObjC, which follow Clang's direct-method ABI (*Linking and visibility*).
 
-**An ObjC caller of a direct member keeps a message send's semantics, apart from dispatch.** A direct call on a `nil` receiver still returns zero, struct results included, without writing out-parameters or calling block arguments, and the call evaluates its arguments once whether or not the receiver is `nil`. Clang omits the `nil` check only where it can prove the receiver isn't `nil`, such as `self` in an ARC method or a class receiver that isn't weak-linked; it doesn't trust `_Nonnull`. Clang's precondition thunk realizes the class before a class method runs, so `+initialize` still runs first. A direct entry point's ownership conventions follow the `@objc` thunk, so methods in the `alloc`, `new`, `copy`, `mutableCopy` and `init` families keep their conventions, and the `@objc` thunk's Swift 6 isolation check stays.
+**An ObjC caller of a direct member keeps a message send's semantics, except for dispatch.** A direct call on a `nil` receiver evaluates its arguments one time and returns zero, struct results included. The call does not write out-parameters or call block arguments. The caller's precondition thunk, `-[Class sel]D_thunk`, returns zero for a `nil` receiver. If not, it calls `-[Class sel]D` with the same arguments. For a class method, the thunk first makes sure that the class is realized and initialized. Clang calls `-[Class sel]D` without the thunk only for an instance method whose receiver it can prove is not `nil`. An example is `self` in an ARC method outside the `init` family. A call on a `_Nonnull` receiver still uses the thunk. As a result, the direct entry point does not need to check its receiver for `nil`, or a class method's class for realization and initialization. Direct methods in the `alloc`, `new`, `copy`, `mutableCopy` and `init` families keep their ownership conventions, and the `@objc` thunk's Swift 6 isolation check stays.
