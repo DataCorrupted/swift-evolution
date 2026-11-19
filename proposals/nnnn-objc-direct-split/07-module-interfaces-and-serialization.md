@@ -12,6 +12,6 @@
 }
 ```
 
-**A compiler without `$ObjCDirect` skips the guarded declarations.** Clients of this compiler find no direct members, and a use of one fails to type-check. For example, the error contains "has no member" or, for an initializer, "cannot be constructed because it has no accessible initializers". If an `@inlinable` body calls a direct member and has no guard, a compiler without `$ObjCDirect` fails to build the interface.
+**A compiler without `$ObjCDirect` skips the guarded declarations.** Clients of this compiler find no direct members, and a use of one fails to type-check. For example, the error contains "has no member". If an `@inlinable` body calls a direct member and has no guard, a compiler without `$ObjCDirect` fails to build the interface.
 
 **A module interface does not record `-fobjc-direct-precondition-thunk`, because each client's own flag controls the ABI of its inlined calls to direct members declared in ObjC** (*Implications on adoption*). These calls include `self.init` delegations.

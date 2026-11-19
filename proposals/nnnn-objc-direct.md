@@ -10,7 +10,7 @@
 
 ## Summary of changes
 
-`@objcDirect` lets ObjC call a method, initializer, property or subscript of an ObjC-exposed class directly, as a C function, with no selector or runtime metadata. Nothing can override a direct member or find it at run time. `@objc @implementation` can now implement a header's `objc_direct` members.
+`@objcDirect` lets ObjC call a method, property or subscript of an ObjC-exposed class directly, as a C function, with no selector or runtime metadata. Nothing can override a direct member or find it at run time. `@objc @implementation` can now implement a header's `objc_direct` members, other than initializers.
 
 ## Motivation
 
@@ -51,13 +51,13 @@ With the precondition-thunk ABI, Swift needs to emit only the implementation. Th
 
 ## Proposed solution
 
-`@objcDirect` is a new attribute for a method, initializer, property or subscript of a class exposed to ObjC:
+`@objcDirect` is a new attribute for a method, property or subscript of a class exposed to ObjC:
 
 ```swift
 @objc public final class Cache: NSObject {
   @objcDirect var capacity: Int
 
-  @objcDirect init(capacity: Int) { … }
+  @objc       init(capacity: Int) { … }
 
   @objcDirect subscript(index: Int) -> NSObject? { … }
 
@@ -80,7 +80,7 @@ The generated header declares each direct member with Clang's `objc_direct` attr
 @interface Cache : NSObject
 @property (nonatomic, SWIFT_OBJC_DIRECT_PROPERTY) NSInteger capacity;
 
-- (nonnull instancetype)initWithCapacity:(NSInteger)capacity OBJC_DESIGNATED_INITIALIZER SWIFT_OBJC_DIRECT;
+- (nonnull instancetype)initWithCapacity:(NSInteger)capacity OBJC_DESIGNATED_INITIALIZER;
 
 - (NSObject * _Nullable)objectAtIndexedSubscript:(NSInteger)index SWIFT_WARN_UNUSED_RESULT SWIFT_OBJC_DIRECT;
 
@@ -98,8 +98,6 @@ ObjC calls compile to static calls. The Swift module defines one symbol per dire
 ```llvm
 define hidden i64  @"-[Cache capacity]D"(ptr %0)
 define hidden void @"-[Cache setCapacity:]D"(ptr %0, i64 %1)
-
-define hidden ptr  @"-[Cache initWithCapacity:]D"(ptr %0, i64 %1)
 
 define hidden ptr  @"-[Cache objectAtIndexedSubscript:]D"(ptr %0, i64 %1)
 
@@ -122,7 +120,7 @@ This section explains the rules (1), (2a), (2b) and (2c) of *Proposed solution* 
 
 **`@objcDirect` exposes the member to ObjC, and the compiler does the normal `@objc` checks.** This section is about direct members that the generated header prints. *`@objc @implementation`* is about members that an ObjC header declares and `@objc @implementation` implements.
 
-**A direct member can be a method (instance or class method), initializer, property or subscript, in a class or an extension of it.** The class must be exposed to ObjC and declared at file scope or in ObjC. The compiler rejects `@objcDirect` on:
+**A direct member can be a method (instance or class method), property or subscript, in a class or an extension of it.** The class must be exposed to ObjC and declared at file scope or in ObjC. The compiler rejects `@objcDirect` on:
 
 * global functions, and members of a struct, enum or protocol
 * members of a class that is not exposed to ObjC, for example a generic class, a class with a generic ancestor, or a Swift class with no ObjC ancestor
@@ -139,7 +137,7 @@ This section explains the rules (1), (2a), (2b) and (2c) of *Proposed solution* 
 
 #### Overriding (2a)
 
-**No subclass member can override a direct member, and a direct member cannot override another member.** An override never runs, because a call on a subclass instance still runs the superclass implementation. Outside an `@objc @implementation` extension, a direct method, property or subscript is implicitly `final`, as `static` members and members imported as `objc_direct` are. As a result, the compiler does the normal `final` checks. An override of a direct member is an error in every module:
+**No subclass member can override a direct member, and a direct member cannot override another member.** An override never runs, because a call on a subclass instance still runs the superclass implementation. Outside an `@objc @implementation` extension, a direct member is implicitly `final`, as `static` members and members imported as `objc_direct` are. As a result, the compiler does the normal `final` checks. An override of a direct member is an error in every module:
 
 ```swift
 class Base: NSObject {
@@ -152,23 +150,9 @@ class Sub: Base {
 }
 ```
 
-**A `deinit` cannot be direct**, because it implements `-dealloc`, which always overrides the superclass's `-dealloc`.
+**A Swift initializer or `deinit` cannot be direct.** A `deinit` implements `-dealloc`, which always overrides the superclass's `-dealloc`. ObjC code can call a direct initializer statically on an instance of a subclass. This call skips the subclass's initialization, and the subclass's stored properties stay uninitialized. Direct initializers need many rules to prevent this skip, for example different rules for designated, convenience and `required` initializers. This proposal does not include direct initializers, because these rules make the attribute less easy to use (*Direct initializers* in *Future directions*).
 
 **A direct member cannot be `open`**, because subclasses in other modules can override an `open` member. Write `public` instead. A member of an `@objc @implementation` extension follows the header's `objc_direct` declaration, which no subclass can override (*`@objc @implementation`*).
-
-**A subclass cannot redeclare a direct convenience initializer**, although Swift usually lets a subclass redeclare a superclass's convenience initializer without `override`. The redeclaration has the same selector, and Clang rejects a redeclaration of a direct method in a subclass's `@interface`. As a result, the subclass's generated header does not compile. Also, ObjC calls to that selector still run the superclass's initializer. The redeclaration check compares Swift names, as Swift's override check does. As a result, the check also rejects a redeclaration that has another selector or that no header prints:
-
-```swift
-class Base: NSObject {
-  init(value: Int) { super.init() }
-  @objcDirect convenience init(twice: Int) { self.init(value: twice * 2) }
-  // note: overridden declaration is here
-}
-class Sub: Base {
-  init(twice: Int) { super.init(value: twice) }
-  // error: initializer overrides an '@objcDirect' initializer [#ObjCDirect]
-}
-```
 
 **A direct member cannot reuse a selector that its class or a superclass already declares.** The rule includes the selectors of property accessors, and declarations in extensions and ObjC categories. A direct member that reuses a selector of its own class redeclares the member that already has that selector. The normal `@objc` checks reject this redeclaration (1). A direct member that reuses a superclass's selector overrides the superclass's member under another Swift name, but a direct member cannot override another member. No subclass member, direct or plain, can use the selector of a direct member of a superclass.
 

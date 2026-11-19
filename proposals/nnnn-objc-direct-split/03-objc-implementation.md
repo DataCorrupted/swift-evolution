@@ -1,6 +1,6 @@
 #### `@objc @implementation`
 
-**In an `@objc @implementation` extension, a direct member must match the header, because every caller compiles against it.** A member implementation is `@objcDirect` if, and only if, its header declaration is `objc_direct`. If not, the header's callers and the Swift implementation use different ABIs for the member. As a result, a direct call fails to link, or a message send finds no method:
+**In an `@objc @implementation` extension, a direct member must match the header, because every caller compiles against it.** The implementation of a method, property or subscript is `@objcDirect` if, and only if, its header declaration is `objc_direct`. If not, the header's callers and the Swift implementation use different ABIs for the member. As a result, a direct call fails to link, or a message send finds no method:
 
 ```objc
 @interface Widget : NSObject
@@ -24,46 +24,12 @@
 
 **Under [SE-0436][se0436], a `private` or `fileprivate` stored property or helper of an `@objc @implementation` extension is implicitly `@objc`.** As a result, the member gets method-list entries, and the class's direct members also access it by message send. `final` keeps the member Swift-only.
 
-**A designated initializer of an `@objc @implementation` class cannot be direct.** Under *Initializers*, a direct designated initializer needs a `final` class. An `@objc @implementation` class cannot be `final`, because the ObjC header declares the class. If the header makes a direct initializer designated, the Swift implementation does not build. A header makes a direct initializer designated in three ways:
+**Swift cannot implement a header's direct initializer, because a Swift initializer cannot be direct** (*Overriding (2a)*). The compiler rejects each implementation, with or without `@objcDirect`. An initializer that an `objc_direct_members` block declares is also direct. A note on the error gives two ways out:
 
-* `NS_DESIGNATED_INITIALIZER` on the direct initializer
-* no initializer marked designated, which makes every initializer designated, a category's initializer included
-* `objc_direct_members` on the class's `@interface` or a class extension, which makes every designated initializer declared there direct
+* Declare the initializer in a named category that ObjC implements. The ABI does not change, because the direct symbol contains no category name.
+* Remove `objc_direct` from the initializer. Then ObjC callers send a message. For a library, this change breaks the ABI for clients that call the `]D` symbol (*ABI compatibility*).
 
-**Before Swift can implement a class whose designated initializers are all direct, its header needs a plain designated initializer.** An example is a redeclared `- (instancetype)init NS_DESIGNATED_INITIALIZER;` that Swift implements as `override init() { super.init() }`.
-
-**The compiler accepts a direct convenience initializer.** Under *Initializers*, a direct convenience initializer must delegate to an initializer that every subclass can override. In an `@objc @implementation` class, a header must declare the initializer that the delegation reaches. The class's header marks its designated initializers `NS_DESIGNATED_INITIALIZER`, at least one of them plain, and does not mark the direct initializers. The implementation writes each direct initializer as a `convenience init`:
-
-```objc
-NS_ASSUME_NONNULL_BEGIN
-@interface Badge : NSObject
-- (instancetype)initWithSize:(NSInteger)size NS_DESIGNATED_INITIALIZER;
-- (instancetype)init NS_UNAVAILABLE;
-- (instancetype)initWithTag:(NSInteger)tag __attribute__((objc_direct));
-- (instancetype)initWithCount:(NSInteger)count __attribute__((objc_direct));
-- (instancetype)initWithSeed:(NSInteger)seed __attribute__((objc_direct)) NS_DESIGNATED_INITIALIZER;
-// note: remove 'NS_DESIGNATED_INITIALIZER' from 'init(seed:)'; 'Badge' needs a
-//       designated initializer that isn't direct
-@end
-NS_ASSUME_NONNULL_END
-```
-
-```swift
-@objc @implementation extension Badge {
-  init(size: Int) { super.init() }
-  @objcDirect convenience init(tag: Int) { self.init(size: tag) }
-  @objcDirect init(count: Int) { super.init() }
-  // error: a designated initializer in an '@objc @implementation' extension
-  //        can't be '@objcDirect' [#ObjCDirect]
-  // note: a subclass could neither override nor hide it
-  // note: add 'convenience' keyword to make this a convenience initializer
-  @objcDirect convenience init(seed: Int) { self.init(size: seed) }
-  // error: 'init(seed:)' can't be '@objcDirect': the header makes it a designated
-  //        initializer [#ObjCDirect]
-}
-```
-
-**Only a class method can implement a direct class factory that Swift imports as an initializer, after the header renames it for Swift with `NS_SWIFT_NAME`.** An initializer as the implementation defines an instance method, not the class method, and each ObjC caller of the factory fails to link.
+**A direct class factory that Swift imports as an initializer has one more way out.** The header renames the factory for Swift with `NS_SWIFT_NAME`, so that Swift imports it as a class method. A direct class method then implements the factory.
 
 **In an `@objc @implementation`, the direct entry point's visibility comes from the Swift member's access, not from the header.** For an `objc_direct` header member with `visibility("default")`, a Swift implementation exports the symbol only if the Swift member is `public` or the module uses `-enable-testing`. The compiler warns about this member if it is not `public`, and a fix-it makes it `public` (*Visibility from the header* in *Future directions*). Clang's own `@implementation` exports the method, and a property's accessors if Clang synthesizes them. Clang exports a hand-written accessor, such as a class property's accessor, only if its definition repeats the attribute.
 
