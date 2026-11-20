@@ -1,17 +1,23 @@
 #### Uses that need the ObjC runtime (2b)
 
-**No runtime lookup finds a direct member.** Code that uses the member through the runtime fails at run time, or operates with no error as if the member is not there. The checks below change these failures into compile-time diagnostics. For members declared `objc_direct` in ObjC, the new checks are warnings until the next language mode, because older code can already have these uses. Because a direct member declared in Swift cannot be older than the attribute, its checks are errors in every module. A direct member that a module implements with `@objc @implementation` must have `@objcDirect`, and its checks are errors in that module for the same reason:
+**No runtime lookup finds a direct member.** Code that uses the member through the runtime fails at run time, or operates with no error as if the member is not there. The checks below change these failures into compile-time diagnostics.
 
-| Use of a direct member | Declared in Swift, or implemented with `@objc @implementation` in this module | Declared `objc_direct` in ObjC |
+**A check is an error if the use cannot be older than the attribute, or if no correct code has the use.** A direct member that Swift declares cannot be older than the attribute. As a result, each new check of its uses is an error in every module. The checks are also errors for a direct member that the module implements with `@objc @implementation`, because this member must have `@objcDirect`. For the other members declared `objc_direct` in ObjC, a check is a *staged warning* if some older code with the use operates correctly. For example, a `#selector` can give only a selector name to a log. A staged warning is in the `ObjCDirect` group, and becomes an error in the next language mode. The table shows if each diagnostic is an error or a warning:
+
+| Diagnostic | Declared in Swift, or implemented with `@objc @implementation` in this module | Declared `objc_direct` in ObjC and not implemented in Swift in this module |
 |---|---|---|
-| An override or a reuse of its selector (2a), or a use through `AnyObject` | Error | Error |
-| Each other use that this section rejects | Error | Warning in the `ObjCDirect` group, and an error in the next language mode |
+| An override or a reuse of its selector (2a), a plain method with the selector of a direct method in the module's own header, or a use through `AnyObject` | Error | Error |
+| `#selector`, `#keyPath`, an `@objc` protocol witness, `@_dynamicReplacement(for:)`, or a key path literal to a key-value observing method | Error | Staged warning |
+| A Swift subclass of a class with a direct designated initializer (*Initializers*) | Not applicable | Staged warning |
+| A `Selector("…")` that names only direct members, which gets the warning for a selector that no method declares | Warning, not in the `ObjCDirect` group | Warning, not in the `ObjCDirect` group |
+| A directness or accessor selector that does not match the header (*`@objc @implementation`*) | Error | Not applicable |
+| A hidden Swift implementation of a member that the header exports (*`@objc @implementation`*) | Warning in the `ObjCDirect` group | Not applicable |
 
-`-Werror ObjCDirect` makes the warnings errors early. In a module that does not enable the feature, the warnings are off by default, and `-Wwarning ObjCDirect` enables them.
+**In a module without the feature, the `ObjCDirect` warnings are off by default.** `-Wwarning ObjCDirect` enables the warnings, and `-Werror ObjCDirect` makes the warnings errors.
 
-**`#selector` cannot name a direct member.** A direct member cannot be an `@IBAction` or `@IBSegueAction` method, because a nib or storyboard calls the action by selector. Also, a direct member cannot be `dynamic`, written or from `@NSManaged`, and cannot replace or have a replacement through `@_dynamicReplacement(for:)`. `-enable-implicit-dynamic` makes declarations implicitly `dynamic` so that tools such as previews can replace function bodies while the program runs. Because this flag skips direct members and does not reject them, a module with direct members still builds with it.
+**A direct member cannot have an attribute or a use that needs the ObjC runtime to find or replace it by selector.** A direct member cannot be an `@IBAction` or `@IBSegueAction` method, because a nib or storyboard calls the action by selector. Also, a direct member cannot be `dynamic`, written or from `@NSManaged`, and cannot replace or have a replacement through `@_dynamicReplacement(for:)`. `-enable-implicit-dynamic`, which tools such as previews use, skips direct members, so a module with direct members still builds with this flag.
 
-**A use of a direct member through `AnyObject` is an error.** `AnyObject` lookup skips direct members, because a call through `AnyObject` is a message send.
+**`AnyObject` lookup skips direct members, because a call through `AnyObject` is a message send.** A use that finds only a direct member is an error. A use that also finds a plain member with the same selector compiles, and can fail at run time (*Appendix: violations that the compilers cannot diagnose*).
 
 **A direct member cannot witness an `@objc` protocol requirement, required or optional.** A direct member can still witness a Swift protocol requirement, which Swift calls through a witness table. Under another Swift name, a direct member cannot have the selector of a requirement of an `@objc` protocol that its class or a superclass adopts. An example is `NSObjectProtocol`'s `hash`. A generated header with a direct method that implements a protocol requirement does not compile, because Clang rejects this method:
 
@@ -24,14 +30,21 @@ class Item: NSObject {
 }
 ```
 
-**The compiler rejects each use of a direct property through key-value coding that it can find.** A direct property cannot be an `@IBOutlet`, `@IBInspectable` or `@GKInspectable` property, which key-value coding sets. `#keyPath` also cannot name a direct property. Foundation's key-value observing methods cannot take a key path literal through a direct property, because a direct setter sends no change notifications. A key path through a direct property declared in Swift has no key-value coding string. As a result, `NSSortDescriptor`'s key path initializers and `NSExpression(forKeyPath:)` also cannot take a literal key path through this property. A key path through a property declared `objc_direct` in ObjC keeps its string. The reason is that key-value coding uses the property's instance variable, if it has one, when ObjC implements the class.
+**The compiler rejects each use of a direct property through key-value coding that it can find:**
 
-**`#keyPath` still rejects a property declared `objc_direct` in ObjC.** A literal key path as an argument to `NSSortDescriptor` or `NSExpression` is a read-only use that the compiler can find. But `#keyPath` gives a string that any string-keyed API can take, such as a key-value observing method or `setValue(_:forKey:)`. The compiler does not check where each string goes. If this module implements the property with `@objc @implementation`, `NSSortDescriptor`'s key path initializers and `NSExpression(forKeyPath:)` also cannot take a literal key path through it. The reason is that key-value coding raises on a direct property implemented in Swift.
+| Use | Declared in Swift, or implemented with `@objc @implementation` in this module | Declared `objc_direct` in ObjC and not implemented in Swift in this module |
+|---|---|---|
+| `@IBOutlet`, `@IBInspectable` or `@GKInspectable` | Error | Not applicable |
+| `#keyPath` | Error | Staged warning |
+| A key path literal to `observe(_:options:changeHandler:)` or `publisher(for:options:)` | Error | Staged warning |
+| A key path literal to `NSSortDescriptor(keyPath:ascending:)`, `NSExpression(forKeyPath:)`, or a method that sends change notifications by hand, such as `willChangeValue(for:)` | Error | Accepted |
+| A key path that only Swift uses, such as with `KeyPathComparator` | Accepted | Accepted |
+| Key-value coding at run time | Raises `NSUnknownKeyException` | Can use the instance variable of an ObjC implementation |
 
-**Key-value coding on a direct property implemented in Swift raises `NSUnknownKeyException` at run time.** When key-value coding finds no accessor, it uses the instance variable. For a direct property, this access can write the storage and skip `willSet` and `didSet`. The access can also store an object without a retain, because a Swift class gives the runtime no instance-variable layout. To stop this access, a direct stored property's instance variable has an empty type encoding, as Swift storage that is not `@objc` has. Key-value observing never sends automatic notifications for a direct property, because the direct setter does not go through it. Observations that need the property's value raise, such as observations with `.initial` and `.new`. `@objc dynamic` stays recommended for key-value observing.
+A direct setter sends no change notifications. A key path through a property that Swift declares has no key-value coding string, so each key-value API traps on it. For a property that Swift declares, the check of `NSSortDescriptor` and `NSExpression` rejects no correct code. Without the check, the trap can occur late, for example in a sort that runs rarely. The trap message does not say that the property is direct. A key path through a property declared `objc_direct` in ObjC keeps its string. `#keyPath` still rejects this property, because any string-keyed API can take the string of a `#keyPath`, such as `setValue(_:forKey:)`.
 
-**A key path through a direct property still works for uses in Swift, such as `KeyPathComparator`.**
+**A direct stored property that Swift implements has an instance variable with an empty type encoding, so key-value coding raises.** Through the instance variable, key-value coding could skip `willSet` and `didSet`. Key-value coding could also store an object without a retain, because a Swift class gives the runtime no instance-variable layout. An observation with `.initial` and `.new` together raises. `@objc dynamic` stays recommended for key-value observing.
 
 #### Receivers of the wrong class (2c)
 
-**A direct call runs the member's implementation on any receiver.** If the receiver is not an instance of the member's class, the behavior is undefined. A message send forwards in this case, or raises an unrecognized-selector exception that code can catch. Because Clang rejects direct calls on `id`, `Class` and `super` receivers, a wrong-class receiver can only have the member's class as its static type. An example is a proxy cast to that class (*Appendix: violations that the compilers cannot diagnose*).
+**A direct call runs the member's implementation on any receiver.** If the receiver is not an instance of the member's class, the behavior is undefined. A message send forwards in this case, or raises an unrecognized-selector exception that code can catch. Clang rejects direct calls on `id` and `super` receivers, and on `Class` receivers other than `self` under ARC. As a result, a wrong-class receiver can only have the member's class as its static type. An example is a proxy cast to that class (*Appendix: violations that the compilers cannot diagnose*).
