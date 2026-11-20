@@ -18,6 +18,6 @@ Code built with `-fobjc-direct-precondition-thunk`, with or without the feature,
 
 The `ObjCDirect` feature also enables the staged warnings of the table in *Uses that need the ObjC runtime (2b)*.
 
-No upcoming feature flag is necessary, because `-Werror ObjCDirect` gives the errors of the next language mode early.
+No upcoming feature flag is necessary, because `-Werror ObjCDirect` makes the staged warnings errors early. `-Werror ObjCDirect` also makes the warning about a hidden Swift implementation an error.
 
-A direct member with a common selector, such as `title`, also breaks ObjC source. Under ARC, `[obj title]` on an `id` receiver becomes a Clang error in every ObjC file that imports the direct declaration. The error occurs also if `obj` is an instance of an unrelated class (*Implications on adoption*, step 6).
+A direct member with a common selector, such as `title`, also breaks ObjC source. Under ARC, `[obj title]` on an `id` receiver becomes a Clang error in every ObjC file that imports the direct declaration. Clang also rejects `[obj title]` if `obj` is an instance of an unrelated class (*Implications on adoption*, step 6).

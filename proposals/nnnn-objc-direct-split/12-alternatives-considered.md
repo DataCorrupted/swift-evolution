@@ -21,6 +21,6 @@
 * `@objcDirect` in a module that disables the flag. An ObjC caller without the flag fails to link (*Appendix: link errors*).
 * a `self.init` delegation in a module without the flag. A caller and a definition with different ABIs fail to link.
 * a direct member that is newer than the deployment target, in a library that ships separately. A client can fail to launch on an older OS, until Clang weak-links direct symbols (*Code generation in Clang* in *Future directions*).
-* a direct member with the selector of another declaration. Under ARC, Clang rejects a message with this selector to an `id` receiver.
+* a direct member with the selector of another declaration. Under ARC, Clang rejects a message with this selector to an `id` receiver. A client can prevent this Clang error with a receiver whose type is a class, not `id`. But a client cannot call a hidden direct symbol at all, so a hidden Swift implementation gets a warning (*`@objc @implementation`* in *Semantics*).
 * `@objc` protocol witnesses and replacements of a plain header property or subscript with one direct accessor (*`@objc @implementation`* in *Semantics*).
-* a plain property or subscript with the selector of a direct method in a header. The compiler can miss this problem, as it can miss a reused selector (*Overriding (2a)* in *Semantics*). This problem is not common.
+* a plain property or subscript with the selector of a direct method in a header. The compiler can miss this problem. This problem is not common.

@@ -118,7 +118,7 @@ To call a direct member, ObjC code must use `-fobjc-direct-precondition-thunk` (
 
 #### Exposure to ObjC (1)
 
-**`@objcDirect` exposes the member to ObjC, and the compiler does the normal `@objc` checks.** The rules for direct members that an ObjC header declares are in *`@objc @implementation`*.
+**`@objcDirect` exposes the member to ObjC, and the compiler does the normal `@objc` checks.** The rules for direct members that an ObjC header declares and Swift implements are in *`@objc @implementation`*.
 
 **A direct member can be a method (instance or class method), property or subscript, in a class or an extension of it.** The class must be exposed to ObjC and declared at file scope or in ObjC. The compiler rejects `@objcDirect` on:
 
@@ -130,7 +130,7 @@ To call a direct member, ObjC code must use `-fobjc-direct-precondition-thunk` (
 * `private` and `fileprivate` members, and members of such classes, because a generated header prints only declarations that all files in the module can access
 * a single accessor, or a subscript with more than one index
 * `@nonobjc` members, actor-isolated members, and members that the normal `@objc` checks reject
-* initializers, `deinit`, `open` members and overrides (*Overriding (2a)*)
+* initializers, `deinit`, overrides, and `open` members outside an `@objc @implementation` extension (*Overriding (2a)*)
 * `dynamic` and `@NSManaged` members, replacements, `@IBAction`, `@IBSegueAction`, `@IBOutlet`, `@IBInspectable` and `@GKInspectable` members, and witnesses of `@objc` protocol requirements (*Uses that need the ObjC runtime (2b)*)
 
 **On a property or subscript, `@objcDirect` makes each accessor a direct entry point.** The compiler rejects `@objcDirect` on a single accessor, because `@objcDirect` changes all accessors together, as `@objc` does. An `@objc` property cannot expose one accessor without the other, and `@objc(name)` on an accessor only renames that accessor's selector (*Direct accessors* in *Future directions*). An accessor with narrower access gets the narrower visibility. The generated header declares a `public private(set) var` property `readonly`, because the header never prints the hidden setter. An `internal(set)` setter is only in a header that includes internal declarations. `willSet` and `didSet` run when ObjC calls a direct setter.
@@ -156,7 +156,7 @@ class Sub: Base {
 
 **A Swift initializer or `deinit` cannot be direct.** A `deinit` implements `-dealloc`, which always overrides the superclass's `-dealloc`. ObjC code can call a direct initializer statically on an instance of a subclass, which skips the subclass's initialization and leaves its stored properties uninitialized. Direct initializers need many rules to prevent this skip, for example different rules for designated, convenience and `required` initializers. This proposal does not include direct initializers, because these rules make the attribute less easy to use (*Direct initializers* in *Future directions*). Write `@objc` on an initializer that ObjC code calls.
 
-**A direct member cannot be `open`.** Write `public` instead. A member of an `@objc @implementation` extension follows the header's `objc_direct` declaration, which no subclass can override (*`@objc @implementation`*).
+**A direct member outside an `@objc @implementation` extension cannot be `open`.** Write `public` instead. A member of an `@objc @implementation` extension follows the header's `objc_direct` declaration, which no subclass can override (*`@objc @implementation`*).
 
 **A direct member cannot reuse a selector that its class or a superclass already declares.** The reuse rule includes the selectors of property accessors, and declarations in extensions and ObjC categories. A direct member that reuses a superclass's selector overrides the superclass's member under another Swift name, but a direct member cannot override another member. No subclass member, direct or plain, can use the selector of a direct member of a superclass.
 
