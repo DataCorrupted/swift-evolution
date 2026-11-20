@@ -20,7 +20,7 @@
 
 **The implementation of a property or subscript is `@objcDirect` if, and only if, the header property is direct.** A header property is direct if the header marks it `direct`, or if all of its accessors are direct. A subscript is direct if its getter is direct, because the getter is its Clang declaration. An accessor that the header declares is direct if, and only if, Clang emits it as direct. An accessor without its own declaration follows its property.
 
-**Swift cannot implement a header property with one direct and one plain accessor, such as a readwrite `@property` with an `objc_direct` redeclaration of its getter.** Subscripts have the same rule. The implementation must match each accessor's directness, not the property's. `@objcDirect` makes both accessors direct. As a result, the compiler rejects the implementation, with or without `@objcDirect`. The error recommends a declaration of the member in a category that ObjC implements.
+**Swift cannot implement a header property with one direct and one plain accessor, such as a readwrite `@property` with an `objc_direct` redeclaration of its getter.** Subscripts have the same rule. The implementation must match each accessor's directness, not the property's. `@objcDirect` makes both accessors direct. As a result, the compiler rejects the implementation, with or without `@objcDirect`. The error recommends a declaration of the member in a named category that ObjC implements.
 
 **Renamed accessors (`getter=`, `setter=`) must also match, because a call to a direct accessor uses a symbol that contains its selector.** A direct accessor whose selector does not match the header's is an error, and a fix-it adds the header's selector. In the example, `isDirty` is the imported Swift name, `@objc(dirty)` keeps the ObjC property name, and the getter's `@objc(isDirty)` gives the selector in `-[Widget isDirty]D`. A stored property cannot rename its accessors. As a result, if the header renames a stored property's accessors, the error recommends a computed property.
 
@@ -30,10 +30,10 @@
 
 **Under [SE-0436][se0436], a `private` or `fileprivate` stored property or helper of an `@objc @implementation` extension is implicitly `@objc`.** As a result, the member gets method-list entries, and the class's direct members also access it by message send. `final` keeps the member Swift-only.
 
-**Swift cannot implement a header's direct initializer, because a Swift initializer cannot be direct** (*Overriding (2a)*). The compiler rejects each implementation, with or without `@objcDirect`. An initializer that an `objc_direct_members` block declares is also direct. A note on the error gives two ways out:
+**Swift cannot implement a header's direct initializer, because a Swift initializer cannot be direct** (*Overriding (2a)*). The compiler rejects each implementation, with or without `@objcDirect`. An initializer that an `objc_direct_members` block declares is also direct. A note on the rejection, or on the error for a missing implementation, gives two ways out:
 
 * Declare the initializer in a named category that ObjC implements. The ABI does not change, because the direct symbol contains no category name. An ObjC category initializer can use only members that a header declares, so a header must declare each Swift member that the initializer uses.
-* Remove `objc_direct` from the initializer. Then ObjC callers send a message. For a library, this change breaks the ABI for clients that call the direct symbol (*ABI compatibility*).
+* Remove `objc_direct` from the initializer, or declare the initializer outside the `objc_direct_members` block. Then ObjC callers send a message. For a library, this change breaks the ABI for clients that call the direct symbol (*ABI compatibility*).
 
 **A direct class factory that Swift imports as an initializer has one more way out.** The header renames the factory for Swift with `NS_SWIFT_NAME`, so that Swift imports it as a class method. A direct class method then implements the factory.
 
