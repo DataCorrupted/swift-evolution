@@ -130,7 +130,8 @@ To call a direct member, ObjC code must use `-fobjc-direct-precondition-thunk` (
 * `private` and `fileprivate` members, and members of such classes, because a generated header prints only declarations that all files in the module can access
 * a single accessor, or a subscript with more than one index
 * `@nonobjc` members, actor-isolated members, and members that the normal `@objc` checks reject
-* initializers, `deinit`, overrides, and `open` members outside an `@objc @implementation` extension (*Overriding (2a)*)
+* initializers, `deinit` and overrides (*Overriding (2a)*)
+* `open` members outside an `@objc @implementation` extension (*Overriding (2a)*)
 * `dynamic` and `@NSManaged` members, replacements, `@IBAction`, `@IBSegueAction`, `@IBOutlet`, `@IBInspectable` and `@GKInspectable` members, and witnesses of `@objc` protocol requirements (*Uses that need the ObjC runtime (2b)*)
 
 **On a property or subscript, `@objcDirect` makes each accessor a direct entry point.** The compiler rejects `@objcDirect` on a single accessor, because `@objcDirect` changes all accessors together, as `@objc` does. An `@objc` property cannot expose one accessor without the other, and `@objc(name)` on an accessor only renames that accessor's selector (*Direct accessors* in *Future directions*). An accessor with narrower access gets the narrower visibility. The generated header declares a `public private(set) var` property `readonly`, because the header never prints the hidden setter. An `internal(set)` setter is only in a header that includes internal declarations. `willSet` and `didSet` run when ObjC calls a direct setter.
