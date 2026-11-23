@@ -16,8 +16,8 @@ The static `self.init` call replaces the old message send, which fails with an u
 
 Code built with `-fobjc-direct-precondition-thunk`, with or without the feature, must also follow the flag rule of *Linking and visibility*.
 
-The `ObjCDirect` feature also enables the staged warnings of the table in *Uses that need the ObjC runtime (2b)*.
+The `ObjCDirect` feature also enables the warnings of the `ObjCDirect` group (*Uses that need the ObjC runtime (2b)*).
 
-No upcoming feature flag is necessary, because `-Werror ObjCDirect` makes the staged warnings errors early. `-Werror ObjCDirect` also makes the warning about a hidden Swift implementation an error.
+No upcoming feature flag is necessary, because `-Werror ObjCDirect` makes the staged warnings errors early. `-Werror ObjCDirect` also makes the other warnings of the group errors.
 
 A direct member with a common selector, such as `title`, also breaks ObjC source. Under ARC, `[obj title]` on an `id` receiver becomes a Clang error in every ObjC file that imports the direct declaration. Clang also rejects `[obj title]` if `obj` is an instance of an unrelated class (*Implications on adoption*, step 6).

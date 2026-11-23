@@ -234,7 +234,7 @@ The compilers cannot diagnose these violations of the `@objcDirect` contract (*I
 | `respondsToSelector:`, `class_getInstanceMethod`, `class_copyMethodList` or `class_copyPropertyList` | Finds no member, with no error. A feature check takes its other branch, and reflection skips the member. |
 | A method that a framework finds by name, such as an XCTest `test…` method or `+keyPathsForValuesAffecting<Key>` | Never found, with no error. The test never runs, and the framework uses its default. |
 | A method added with `class_addMethod` or `class_replaceMethod`, as by an SDK that swizzles | Found only by message sends, so direct calls skip the added method and the SDK's instrumentation. |
-| A key-value observer registered with a string key path | Gets no change notifications. For a direct property implemented in Swift, a registration with `.initial` and `.new` together raises. |
+| A key-value observer registered with a string key path | Gets no automatic change notifications. For a direct property implemented in Swift, a registration with `.initial` and `.new` together raises. |
 | A partial mock or a zombie (`NSZombieEnabled`), whose class changes at run time | Direct calls do not go through the new class. The stub never runs. A direct call on a zombie runs on the deallocated object without a report. Only an unoptimized Swift implementation reports the zombie, because its entry point retains `self`. |
 | A selector from a string, as in `NSSelectorFromString` or `perform(_:)`, or in a nib or storyboard action | Fails at run time: a message finds no method. |
 | A hand-written declaration of a direct member without `objc_direct`, such as a category in a private header | Fails at run time: a message finds no method. |

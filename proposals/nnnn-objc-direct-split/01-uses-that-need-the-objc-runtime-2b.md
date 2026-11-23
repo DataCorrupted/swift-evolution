@@ -8,13 +8,14 @@
 |---|---|---|
 | An override, or a reuse of the member's selector (2a) | Error | Error |
 | A plain method with the selector of a direct method in the module's own header, or a use through `AnyObject` that finds only direct members | Error | Error |
-| `#selector`, `#keyPath`, an `@objc` protocol witness, `@_dynamicReplacement(for:)`, or a key path literal to `observe(_:options:changeHandler:)` or `publisher(for:options:)` | Error | Staged warning |
-| A Swift subclass of a class with a direct designated initializer (*Initializers*) | Not applicable | Staged warning |
+| `#selector`, `#keyPath`, an `@objc` protocol witness, or `@_dynamicReplacement(for:)` | Error | Staged warning |
+| A key path literal to `observe(_:options:changeHandler:)` or `publisher(for:options:)` | Error | Warning in the `ObjCDirect` group, in every language mode |
+| A Swift subclass of a class with a direct designated initializer, if the subclass declares a stored property or a designated initializer (*Initializers*) | Not applicable | Staged warning |
 | A `Selector("…")` that names only direct members, which gets the warning for a selector that no method declares | Warning, not in the `ObjCDirect` group | Warning, not in the `ObjCDirect` group |
 | A directness or accessor selector that does not match the header (*`@objc @implementation`*) | Error | Not applicable |
 | A hidden Swift implementation of a member that the header exports (*`@objc @implementation`*) | Warning in the `ObjCDirect` group, in every language mode | Not applicable |
 
-**The `ObjCDirect` warnings are on by default in a module with the feature, and off by default in a module without the feature.** `-Wwarning ObjCDirect` enables the warnings, and `-Werror ObjCDirect` makes the warnings errors.
+**The `ObjCDirect` warnings are on by default in a module with the feature, and off by default in a module without the feature.** `-Wwarning ObjCDirect` enables the warnings, and `-Werror ObjCDirect` makes the warnings errors. The warnings are off without the feature, so that a change of Clang's default ABI has no effect on Swift modules (*Implications on adoption*). If the precondition-thunk ABI enabled the warnings, the change of Clang's default would enable them in every module. Then a module with `-warnings-as-errors` would fail to build if it has a use that the warnings find.
 
 **A direct member cannot have an attribute or a use that needs the ObjC runtime to find or replace it by selector.** A direct member cannot be an `@IBAction` or `@IBSegueAction` method, because a nib or storyboard calls the action by selector. Also, a direct member cannot be `dynamic`, written or from `@NSManaged`, and cannot replace or have a replacement through `@_dynamicReplacement(for:)`. `-enable-implicit-dynamic`, which tools such as previews use, skips direct members, so a module with direct members still builds with this flag.
 
@@ -37,12 +38,12 @@ class Item: NSObject {
 |---|---|---|
 | `@IBOutlet`, `@IBInspectable` or `@GKInspectable` | Error | Not applicable |
 | `#keyPath` | Error | Staged warning |
-| A key path literal to `observe(_:options:changeHandler:)` or `publisher(for:options:)` | Error | Staged warning |
+| A key path literal to `observe(_:options:changeHandler:)` or `publisher(for:options:)` | Error | Warning in the `ObjCDirect` group, in every language mode |
 | A key path literal to `NSSortDescriptor(keyPath:ascending:)`, `NSExpression(forKeyPath:)`, or a method that sends change notifications by hand, such as `willChangeValue(for:)` | Error | Accepted |
 | A key path that only Swift uses, such as with `KeyPathComparator` | Accepted | Accepted |
 | Key-value coding at run time | Raises `NSUnknownKeyException` | Can use the instance variable of an ObjC implementation |
 
-**A direct setter sends no automatic change notifications.** A key path through a property that Swift declares has no key-value coding string, so each key-value API traps on it. For a property that Swift declares, the check of `NSSortDescriptor` and `NSExpression` rejects no correct code. Without a compile-time check, a key-value API can trap late, for example in a sort that runs rarely. A key-value trap message does not say that the property is direct. A key path through a property declared `objc_direct` in ObjC keeps its string. The compiler still diagnoses a `#keyPath` through a property declared `objc_direct` in ObjC, because any string-keyed API can take its string, such as `setValue(_:forKey:)`.
+**A direct setter sends no automatic change notifications.** But an ObjC setter can send the notifications by hand, and an observation of the property then operates correctly. As a result, the check of `observe(_:options:changeHandler:)` and `publisher(for:options:)` on a property declared `objc_direct` in ObjC stays a warning in every language mode. A key path through a property that Swift declares has no key-value coding string, so each key-value API traps on it. For a property that Swift declares, the check of `NSSortDescriptor` and `NSExpression` rejects no correct code. Without a compile-time check, a key-value API can trap late, for example in a sort that runs rarely. A key-value trap message does not say that the property is direct. A key path through a property declared `objc_direct` in ObjC keeps its string. The compiler still diagnoses a `#keyPath` through a property declared `objc_direct` in ObjC, because any string-keyed API can take its string, such as `setValue(_:forKey:)`.
 
 **A direct stored property that Swift implements has an instance variable with an empty type encoding, so key-value coding raises.** Through the instance variable, key-value coding could skip `willSet` and `didSet`. Key-value coding could also store an object without a retain, because a Swift class gives the runtime no instance-variable layout. An observation with `.initial` and `.new` together raises. `@objc dynamic` stays recommended for key-value observing.
 
