@@ -63,14 +63,16 @@ NS_ASSUME_NONNULL_END
 }
 ```
 
-**Only a class method can implement a direct class factory that Swift imports as an initializer, after the header renames it for Swift with `NS_SWIFT_NAME`.** An initializer as the implementation defines an instance method, not the class method that callers call. As a result, the compiler rejects this initializer and recommends `NS_SWIFT_NAME`.
+**Only a class method can implement a direct class factory that Swift imports as an initializer, after the header renames it for Swift with `NS_SWIFT_NAME`.** An initializer as the implementation defines an instance method, not the class method, and each ObjC caller of the factory fails to link.
 
 **In an `@objc @implementation`, the direct entry point's visibility comes from the Swift member's access, not from the header.** For an `objc_direct` header member with `visibility("default")`, a Swift implementation exports the symbol only if the Swift member is `public` or the module uses `-enable-testing`. The compiler warns about this member if it is not `public`, and a fix-it makes it `public` (*Visibility from the header* in *Future directions*). Clang's own `@implementation` exports the method, and a property's accessors if Clang synthesizes them. Clang exports a hand-written accessor, such as a class property's accessor, only if its definition repeats the attribute.
 
 **When a class moves to `@objc @implementation`, a client's key-value coding on the class's direct properties raises `NSUnknownKeyException`.** With an ObjC implementation, key-value coding uses the instance variable. But the Swift storage's instance variable has an empty type encoding (*Uses that need the ObjC runtime (2b)*).
 
-**A header property or subscript is direct if all of its accessors are direct.** An accessor that the header declares is direct if, and only if, Clang emits it as direct. An accessor without its own declaration follows its property.
+**A header property is direct if the header marks it `direct`, or if all of its accessors are direct.** A subscript is direct if its getter is direct, because the getter is its Clang declaration. An accessor that the header declares is direct if, and only if, Clang emits it as direct. An accessor without its own declaration follows its property.
 
-**Swift cannot implement a header property with one direct and one plain accessor, such as a readwrite `@property` with an `objc_direct` redeclaration of its getter.** Subscripts have the same rule. `@objcDirect` makes both accessors direct. As a result, the compiler rejects the implementation, with or without `@objcDirect`. The error recommends a declaration of the member in a category that ObjC implements.
+**Swift cannot implement a header property with one direct and one plain accessor, such as a readwrite `@property` with an `objc_direct` redeclaration of its getter.** Subscripts have the same rule. The implementation must match each accessor's directness, not the property's. `@objcDirect` makes both accessors direct. As a result, the compiler rejects the implementation, with or without `@objcDirect`. The error recommends a declaration of the member in a category that ObjC implements.
+
+**The checks of `@objc` protocol witnesses and replacements use the directness of a header member, not of each accessor.** As a result, these checks accept a plain property or subscript with one direct accessor. Few headers declare these members, and Swift's `@objcDirect` cannot make one. A call to the direct accessor through an `@objc` protocol raises an unrecognized-selector exception, or returns `nil` for an optional requirement. A `@_dynamicReplacement(for:)` of the member does not change the direct calls.
 
 **The Swift implementation of a header's direct completion-handler method has a completion-handler parameter, and is not `async`.** An `async` member cannot be direct now (*Future directions*).

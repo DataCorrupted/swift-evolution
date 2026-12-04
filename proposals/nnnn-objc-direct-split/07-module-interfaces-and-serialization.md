@@ -1,6 +1,6 @@
 ### Module interfaces and serialization
 
-**`@objcDirect` is serialized in binary modules and printed in textual interfaces.** While the feature is experimental, a module interface records the feature in its `swift-module-flags`, so the interface rebuilds without extra options. Declarations that use the attribute are guarded by `$ObjCDirect`, as for other experimental features. A direct method, property or subscript is printed with the implicit `final` that enforces (2a), here in a class that is not itself `final`:
+**The compiler serializes `@objcDirect` in binary modules and prints it in textual interfaces.** While the feature is experimental, a module interface records the feature in its `swift-module-flags`, so that the interface rebuilds without other options. `$ObjCDirect` guards the declarations that use `@objcDirect`, as for other experimental features. The compiler prints each direct method, property or subscript with the implicit `final` that prevents overrides (2a). The example class is not `final`:
 
 ```swift
 // swift-module-flags: -target arm64-apple-macosx14.0 -enable-objc-interop -enable-library-evolution -language-mode 5 -enable-experimental-feature ObjCDirect -module-name Mod
@@ -12,6 +12,6 @@
 }
 ```
 
-**A compiler that lacks `$ObjCDirect` skips the guarded declarations, so its clients see no direct members, and a use of one reports that the type "has no member".** An `@inlinable` body that isn't itself guarded but calls a direct member makes the interface fail to build with a compiler that lacks `$ObjCDirect`.
+**A compiler without `$ObjCDirect` skips the guarded declarations.** Clients of this compiler find no direct members, and a use of one fails to type-check. For example, the error contains "has no member" or, for an initializer, "cannot be constructed because it has no accessible initializers". If an `@inlinable` body calls a direct member and has no guard, a compiler without `$ObjCDirect` fails to build the interface.
 
-**The interface doesn't record the Clang option `-fobjc-direct-precondition-thunk`, because enabling the feature implies it.** Dropping `@objcDirect` from interfaces would also make them rebuildable, but a header generated from a module rebuilt that way would lose `SWIFT_OBJC_DIRECT`, and ObjC callers would message a selector the member does not have.
+**A module interface does not record `-fobjc-direct-precondition-thunk`, because each client's own flag controls the ABI of its inlined calls to direct members declared in ObjC** (*Implications on adoption*). These calls include `self.init` delegations.
