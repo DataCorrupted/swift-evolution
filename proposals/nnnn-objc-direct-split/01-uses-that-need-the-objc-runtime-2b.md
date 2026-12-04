@@ -7,13 +7,13 @@
 | An override or a reuse of its selector (2a), or a use through `AnyObject` | Error | Error |
 | Each other use that this section rejects | Error | Warning in the `ObjCDirect` group, and an error in the next language mode |
 
-A plain property or subscript can get the selector of a direct method of its class from its own name or a property-level `@objc(name)`. For a method from another module's header, the property or subscript also gets the warning, because Swift accepted it before this proposal. `-Werror ObjCDirect` makes the warnings errors early. In a module that does not enable the feature, the warnings are off by default, and `-Wwarning ObjCDirect` enables them.
+`-Werror ObjCDirect` makes the warnings errors early. In a module that does not enable the feature, the warnings are off by default, and `-Wwarning ObjCDirect` enables them.
 
 **`#selector` cannot name a direct member.** A direct member cannot be an `@IBAction` or `@IBSegueAction` method, because a nib or storyboard calls the action by selector. Also, a direct member cannot be `dynamic`, written or from `@NSManaged`, and cannot replace or have a replacement through `@_dynamicReplacement(for:)`. `-enable-implicit-dynamic` makes declarations implicitly `dynamic` so that tools such as previews can replace function bodies while the program runs. Because this flag skips direct members and does not reject them, a module with direct members still builds with it.
 
 **A use of a direct member through `AnyObject` is an error.** `AnyObject` lookup skips direct members, because a call through `AnyObject` is a message send.
 
-**A direct member cannot witness an `@objc` protocol requirement, required or optional.** For a property declared in ObjC with one direct and one plain accessor, the check applies if the requirement uses the direct accessor. A direct member can still witness a Swift protocol requirement, which Swift calls through a witness table. Under another Swift name, a direct member cannot have the selector of a requirement of an `@objc` protocol that its class or a superclass adopts. An example is `NSObjectProtocol`'s `hash`. A generated header with a direct method that implements a protocol requirement does not compile, because Clang rejects this method:
+**A direct member cannot witness an `@objc` protocol requirement, required or optional.** A direct member can still witness a Swift protocol requirement, which Swift calls through a witness table. Under another Swift name, a direct member cannot have the selector of a requirement of an `@objc` protocol that its class or a superclass adopts. An example is `NSObjectProtocol`'s `hash`. A generated header with a direct method that implements a protocol requirement does not compile, because Clang rejects this method:
 
 ```swift
 class Item: NSObject {
